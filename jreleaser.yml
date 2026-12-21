@@ -5,7 +5,6 @@
 
 project:
   name: "mifos-conventions-gradle"
-  version: "0.1.0-SNAPSHOT"
   license: "MPL-2.0"
   inceptionYear: "2026"
   vendor: "Mifos Initiative"
@@ -96,6 +95,7 @@ deploy:
           - "modules/gradle/base/bom/spring/build/staging-deploy"
           - "modules/gradle/base/bom/template/build/staging-deploy"
           - "modules/gradle/base/bom/test/build/staging-deploy"
+          - "modules/gradle/base/bom/ui/build/staging-deploy"
           - "modules/gradle/base/bom/util/build/staging-deploy"
           - "modules/gradle/base/bom/vaadin/build/staging-deploy"
           - "modules/gradle/base/bom/validation/build/staging-deploy"

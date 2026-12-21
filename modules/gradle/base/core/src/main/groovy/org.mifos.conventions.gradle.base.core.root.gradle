@@ -22,8 +22,8 @@ scmVersion {
                 context.currentVersion
             },
             "dev": { context ->
-                // Dev: append -SNAPSHOT (e.g., 1.3.0-SNAPSHOT)
-                "${context.currentVersion}-SNAPSHOT"
+                // Dev: next minor version, axion appends -SNAPSHOT (e.g., 1.2.0 -> 1.3.0-SNAPSHOT)
+                context.currentVersion.incrementMinorVersion()
             },
             "alpha/.*": { context ->
                 // Alpha: tag-alpha.<commits-since-tag>

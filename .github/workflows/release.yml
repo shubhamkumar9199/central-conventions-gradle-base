@@ -10,6 +10,9 @@ jobs:
   build-and-release:
     runs-on: ubuntu-latest
 
+    env:
+      JFROG_DEPLOY: ${{ secrets.JRELEASER_ARTIFACTORY_TOKEN != '' }}
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -29,13 +32,35 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew clean build publish --no-daemon
 
+      - name: Read project version
+        id: version
+        run: |
+          version=$(./gradlew currentVersion -q -Prelease.quiet --no-daemon)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare dry run (no JFrog secret)
+        if: env.JFROG_DEPLOY != 'true'
+        run: |
+          gpg --batch --passphrase "" --quick-gen-key "Mifos dry run <dry-run@mifos.invalid>" ed25519 sign 1d
+          {
+            echo "JRELEASER_DRY_RUN=true"
+            echo "DRY_RUN_TOKEN=dry-run"
+            echo "DRY_RUN_GPG_PUBLIC_KEY<<EOF"
+            gpg --armor --export
+            echo "EOF"
+            echo "DRY_RUN_GPG_SECRET_KEY<<EOF"
+            gpg --armor --export-secret-keys
+            echo "EOF"
+          } >> "$GITHUB_ENV"
+
       - name: Run JReleaser
+        if: format('v{0}', steps.version.outputs.version) == github.ref_name
         uses: jreleaser/jreleaser-action@v2
         env:
-          # JRELEASER_PROJECT_VERSION: ${{ github.ref_name }}
+          JRELEASER_PROJECT_VERSION: ${{ steps.version.outputs.version }}
           JRELEASER_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          JRELEASER_ARTIFACTORY_TOKEN: ${{ secrets.JRELEASER_ARTIFACTORY_TOKEN }}
+          JRELEASER_ARTIFACTORY_TOKEN: ${{ secrets.JRELEASER_ARTIFACTORY_TOKEN || env.DRY_RUN_TOKEN }}
           JRELEASER_ARTIFACTORY_USERNAME: ${{ secrets.JRELEASER_ARTIFACTORY_USERNAME }}
-          JRELEASER_GPG_PUBLIC_KEY: ${{ secrets.JRELEASER_GPG_PUBLIC_KEY }}
-          JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}
+          JRELEASER_GPG_PUBLIC_KEY: ${{ secrets.JRELEASER_GPG_PUBLIC_KEY || env.DRY_RUN_GPG_PUBLIC_KEY }}
+          JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY || env.DRY_RUN_GPG_SECRET_KEY }}
           JRELEASER_GPG_PASSPHRASE: ${{ secrets.JRELEASER_GPG_PASSPHRASE }}

@@ -1,0 +1,77 @@
+#
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not
+# distributed with this file, You can obtain one at http://mozilla.org/MPL/2.0/.
+#
+
+name: Snapshot
+
+on:
+  push:
+    branches:
+      - dev
+  workflow_dispatch:
+
+concurrency:
+  group: snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+
+    env:
+      JFROG_DEPLOY: ${{ secrets.JRELEASER_ARTIFACTORY_TOKEN != '' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version: "25"
+          distribution: "zulu"
+          cache: gradle
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build with Gradle
+        run: ./gradlew clean build publish --no-daemon
+
+      - name: Read project version
+        id: version
+        run: |
+          version=$(./gradlew currentVersion -q -Prelease.quiet --no-daemon)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare dry run (no JFrog secret)
+        if: env.JFROG_DEPLOY != 'true'
+        run: |
+          gpg --batch --passphrase "" --quick-gen-key "Mifos dry run <dry-run@mifos.invalid>" ed25519 sign 1d
+          {
+            echo "JRELEASER_DRY_RUN=true"
+            echo "DRY_RUN_TOKEN=dry-run"
+            echo "DRY_RUN_GPG_PUBLIC_KEY<<EOF"
+            gpg --armor --export
+            echo "EOF"
+            echo "DRY_RUN_GPG_SECRET_KEY<<EOF"
+            gpg --armor --export-secret-keys
+            echo "EOF"
+          } >> "$GITHUB_ENV"
+
+      - name: Run JReleaser
+        if: github.ref == 'refs/heads/dev' && endsWith(steps.version.outputs.version, '-SNAPSHOT')
+        uses: jreleaser/jreleaser-action@v2
+        with:
+          arguments: deploy
+        env:
+          JRELEASER_PROJECT_VERSION: ${{ steps.version.outputs.version }}
+          JRELEASER_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          JRELEASER_ARTIFACTORY_TOKEN: ${{ secrets.JRELEASER_ARTIFACTORY_TOKEN || env.DRY_RUN_TOKEN }}
+          JRELEASER_ARTIFACTORY_USERNAME: ${{ secrets.JRELEASER_ARTIFACTORY_USERNAME }}
+          JRELEASER_GPG_PUBLIC_KEY: ${{ secrets.JRELEASER_GPG_PUBLIC_KEY || env.DRY_RUN_GPG_PUBLIC_KEY }}
+          JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY || env.DRY_RUN_GPG_SECRET_KEY }}
+          JRELEASER_GPG_PASSPHRASE: ${{ secrets.JRELEASER_GPG_PASSPHRASE }}
