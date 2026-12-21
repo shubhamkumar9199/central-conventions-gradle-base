@@ -114,7 +114,8 @@ public class MifosGradleBaseLayoutPlugin implements Plugin<Settings> {
                                 });
                             }));
 
-                            publishing.publications(publications -> publications.create("pluginMaven", MavenPublication.class, publication -> {
+                            // only Gradle plugin projects get the pluginMaven publication, other projects would publish a second POM-only snapshot
+                            sp.getPluginManager().withPlugin("java-gradle-plugin", plugin -> publishing.publications(publications -> publications.create("pluginMaven", MavenPublication.class, publication -> {
                                 publication.setGroupId(mp.getGroupId().getOrElse(MIFOS_PROJECT_DEFAULT_GROUP_ID));
 
                                 publication.pom(pom -> {
@@ -144,7 +145,7 @@ public class MifosGradleBaseLayoutPlugin implements Plugin<Settings> {
                                         scm.getDeveloperConnection().set(mp.getScmConnectionDeveloper().orElse(scm.getConnection()));
                                     });
                                 });
-                            }));
+                            })));
 
                             publishing.repositories(repositories -> repositories.maven(maven -> {
                                 maven.setName("staging-deploy");
